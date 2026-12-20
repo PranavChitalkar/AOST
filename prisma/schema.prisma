@@ -53,6 +53,33 @@ enum NotificationType {
   USER_MENTIONED
 }
 
+enum IntegrationType {
+  GITHUB
+  GOOGLE_CALENDAR
+  EMAIL
+}
+
+enum ApprovalStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+}
+
+enum ApprovalEntityType {
+  PROJECT
+  TASK
+  AI_PLAN
+  BUDGET_CHANGE
+}
+
+enum AuditSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
 model User {
   id           String    @id @default(uuid())
   email        String    @unique
@@ -75,6 +102,9 @@ model User {
   comments           TaskComment[]
   notifications      Notification[]
   activityLogs       ActivityLog[]
+  requestedApprovals ApprovalRequest[]    @relation("ApprovalRequester")
+  approvalSteps      ApprovalStep[]       @relation("ApprovalStepActor")
+  auditLogs          AuditLog[]           @relation("AuditActor")
 
   @@map("users")
 }
@@ -110,8 +140,12 @@ model Organization {
   tasks         Task[]
   dependencies  TaskDependency[]
   comments      TaskComment[]
-  notifications Notification[]
-  activityLogs  ActivityLog[]
+  notifications      Notification[]
+  activityLogs       ActivityLog[]
+  integrationConfigs IntegrationConfig[]
+  githubLinks        GitHubLink[]
+  approvalRequests   ApprovalRequest[]
+  auditLogs          AuditLog[]
 
   @@map("organizations")
 }
@@ -174,8 +208,10 @@ model Project {
   tasks        Task[]
   dependencies TaskDependency[]
   comments     TaskComment[]
-  notifications Notification[]
-  activityLogs ActivityLog[]
+  notifications    Notification[]
+  activityLogs     ActivityLog[]
+  githubLinks      GitHubLink[]
+  approvalRequests ApprovalRequest[]
 
   @@index([organizationId, status])
   @@index([organizationId, dueDate])
@@ -226,8 +262,10 @@ model Task {
   createdBy     User             @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
   predecessors  TaskDependency[] @relation("SuccessorTask")
   successors    TaskDependency[] @relation("PredecessorTask")
-  comments      TaskComment[]
-  activityLogs  ActivityLog[]
+  comments         TaskComment[]
+  activityLogs     ActivityLog[]
+  githubLinks      GitHubLink[]
+  approvalRequests ApprovalRequest[]
 
   @@index([organizationId, projectId])
   @@index([projectId, status])
@@ -323,4 +361,118 @@ model ActivityLog {
   @@index([projectId, createdAt])
   @@index([taskId, createdAt])
   @@map("activity_logs")
+}
+
+model IntegrationConfig {
+  id             String          @id @default(uuid())
+  organizationId String          @map("organization_id")
+  type           IntegrationType
+  enabled        Boolean         @default(false)
+  config         Json            @default("{}")
+  webhookSecret  String?         @map("webhook_secret")
+  lastSyncedAt   DateTime?       @map("last_synced_at")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, type])
+  @@map("integration_configs")
+}
+
+model GitHubLink {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  projectId      String    @map("project_id")
+  taskId         String?   @map("task_id")
+  repoFullName   String    @map("repo_full_name")
+  issueNumber    Int?      @map("issue_number")
+  prNumber       Int?      @map("pr_number")
+  externalUrl    String    @map("external_url")
+  externalStatus String    @default("open") @map("external_status")
+  title          String
+  lastSyncedAt   DateTime? @map("last_synced_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task         Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, projectId])
+  @@index([taskId])
+  @@map("github_links")
+}
+
+model ApprovalRequest {
+  id             String             @id @default(uuid())
+  organizationId String             @map("organization_id")
+  projectId      String?            @map("project_id")
+  taskId         String?            @map("task_id")
+  requesterId    String             @map("requester_id")
+  title          String
+  description    String?
+  entityType     ApprovalEntityType @map("entity_type")
+  entityId       String             @map("entity_id")
+  status         ApprovalStatus     @default(PENDING)
+  currentStep    Int                @default(1) @map("current_step")
+  totalSteps     Int                @default(1) @map("total_steps")
+  payload        Json?
+  decidedAt      DateTime?          @map("decided_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  task         Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  requester    User           @relation("ApprovalRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  steps        ApprovalStep[]
+
+  @@index([organizationId, status])
+  @@index([projectId])
+  @@map("approval_requests")
+}
+
+model ApprovalStep {
+  id           String           @id @default(uuid())
+  requestId    String           @map("request_id")
+  stepOrder    Int              @map("step_order")
+  requiredRole OrganizationRole @map("required_role")
+  approverId   String?          @map("approver_id")
+  status       ApprovalStatus   @default(PENDING)
+  comment      String?
+  decidedAt    DateTime?        @map("decided_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+
+  request  ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approver User?           @relation("ApprovalStepActor", fields: [approverId], references: [id], onDelete: SetNull)
+
+  @@unique([requestId, stepOrder])
+  @@index([requestId, status])
+  @@map("approval_steps")
+}
+
+model AuditLog {
+  id             String        @id @default(uuid())
+  organizationId String        @map("organization_id")
+  actorId        String?       @map("actor_id")
+  actorEmail     String?       @map("actor_email")
+  action         String
+  resourceType   String        @map("resource_type")
+  resourceId     String        @map("resource_id")
+  severity       AuditSeverity @default(INFO)
+  ipAddress      String?       @map("ip_address")
+  userAgent      String?       @map("user_agent")
+  beforeState    Json?         @map("before_state")
+  afterState     Json?         @map("after_state")
+  metadata       Json?
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, severity])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
 }

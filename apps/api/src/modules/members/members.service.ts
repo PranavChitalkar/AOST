@@ -4,11 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { InvitationStatus, OrganizationRole } from '@prisma/client';
+import { AuditSeverity, InvitationStatus, OrganizationRole } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
+import { AuditService } from '../audit/audit.service';
+import { EmailIntegrationService } from '../integrations/email-integration.service';
 import { AddMemberDto, CreateInvitationDto, UpdateMemberRoleDto } from './dto/member.dto';
 
 @Injectable()
@@ -16,6 +19,8 @@ export class MembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
+    private readonly emailService: EmailIntegrationService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async listMembers(orgId: string) {
@@ -129,6 +134,17 @@ export class MembersService {
       summary: `Updated ${member.user.fullName}'s role to ${dto.role}`,
     });
 
+    await this.auditService?.record({
+      organizationId: orgId,
+      actorId,
+      action: 'MEMBER_ROLE_UPDATED',
+      resourceType: 'ORGANIZATION_MEMBER',
+      resourceId: member.id,
+      severity: AuditSeverity.WARNING,
+      beforeState: { role: member.role },
+      afterState: { role: dto.role },
+    });
+
     return updated;
   }
 
@@ -168,6 +184,16 @@ export class MembersService {
       entityType: 'MEMBER',
       entityId: member.id,
       summary: `Removed ${member.user.fullName} from the organization`,
+    });
+
+    await this.auditService?.record({
+      organizationId: orgId,
+      actorId,
+      action: 'MEMBER_REMOVED',
+      resourceType: 'ORGANIZATION_MEMBER',
+      resourceId: member.id,
+      severity: AuditSeverity.CRITICAL,
+      beforeState: { userId: member.userId, role: member.role },
     });
 
     return { success: true };
@@ -217,7 +243,21 @@ export class MembersService {
           : `Invited ${email} as ${dto.role}`,
     });
 
-    return invitation;
+    let emailDispatch: { sent: boolean; reason?: string } = { sent: false };
+    if (email !== '*') {
+      const origin = process.env.CORS_ORIGIN?.split(',')[0]?.trim() || 'http://localhost:5173';
+      const inviteUrl = `${origin}/invite/${token}`;
+      emailDispatch = await this.emailService.sendMail(
+        {
+          to: email,
+          subject: `Invitation to join organization as ${dto.role.replace(/_/g, ' ')}`,
+          text: `${invitation.invitedBy.fullName} invited you to join their workspace on AI Operating System for Teams.\n\nAccept here: ${inviteUrl}`,
+        },
+        orgId,
+      );
+    }
+
+    return { ...invitation, emailSent: emailDispatch.sent, emailReason: emailDispatch.reason };
   }
 
   async listInvitations(orgId: string) {

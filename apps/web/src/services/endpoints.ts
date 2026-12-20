@@ -3,12 +3,18 @@ import type {
   ActivityItem,
   AiProjectPlan,
   AiProviderStatus,
+  ApprovalRequestItem,
   AssistantChatResponse,
+  AuditLogItem,
+  CriticalPathResponse,
   DependencyGraphResponse,
   DownstreamImpactResponse,
+  GitHubLinkItem,
+  IntegrationConfigItem,
   Invitation,
   NotificationItem,
   Organization,
+  OrganizationAnalyticsResponse,
   OrganizationMember,
   Project,
   Task,
@@ -132,12 +138,59 @@ export const tasksApi = {
 export const dependenciesApi = {
   getGraph: (orgId: string, projectId: string) =>
     apiClient.get<DependencyGraphResponse>(`/organizations/${orgId}/projects/${projectId}/dependencies`).then((r) => r.data),
+  getCriticalPath: (orgId: string, projectId: string) =>
+    apiClient.get<CriticalPathResponse>(`/organizations/${orgId}/projects/${projectId}/dependencies/critical-path`).then((r) => r.data),
   getImpact: (orgId: string, projectId: string, taskId: string) =>
     apiClient.get<DownstreamImpactResponse>(`/organizations/${orgId}/projects/${projectId}/dependencies/impact/${taskId}`).then((r) => r.data),
   create: (orgId: string, projectId: string, data: { predecessorId: string; successorId: string }) =>
     apiClient.post(`/organizations/${orgId}/projects/${projectId}/dependencies`, data).then((r) => r.data),
   remove: (orgId: string, projectId: string, dependencyId: string) =>
     apiClient.delete(`/organizations/${orgId}/projects/${projectId}/dependencies/${dependencyId}`).then((r) => r.data),
+};
+
+export const approvalsApi = {
+  list: (orgId: string, params?: { status?: string; projectId?: string }) =>
+    apiClient.get<ApprovalRequestItem[]>(`/organizations/${orgId}/approvals`, { params }).then((r) => r.data),
+  create: (orgId: string, data: Record<string, unknown>) =>
+    apiClient.post<ApprovalRequestItem>(`/organizations/${orgId}/approvals`, data).then((r) => r.data),
+  decide: (orgId: string, requestId: string, data: { decision: string; comment?: string }) =>
+    apiClient.post<ApprovalRequestItem>(`/organizations/${orgId}/approvals/${requestId}/decide`, data).then((r) => r.data),
+};
+
+export const analyticsApi = {
+  getOrgAnalytics: (orgId: string) =>
+    apiClient.get<OrganizationAnalyticsResponse>(`/organizations/${orgId}/analytics`).then((r) => r.data),
+};
+
+export const auditApi = {
+  list: (orgId: string, params?: { page?: number; pageSize?: number; severity?: string; search?: string }) =>
+    apiClient.get<{ items: AuditLogItem[]; total: number; totalPages: number }>(`/organizations/${orgId}/audit-logs`, { params }).then((r) => r.data),
+  exportCsv: (orgId: string) =>
+    apiClient.get<string>(`/organizations/${orgId}/audit-logs/export`, { responseType: 'text' }).then((r) => r.data),
+};
+
+export const integrationsApi = {
+  list: (orgId: string) =>
+    apiClient.get<{
+      integrations: IntegrationConfigItem[];
+      emailStatus: { configured: boolean; host: string | null; port: number; from: string };
+    }>(`/organizations/${orgId}/integrations`).then((r) => r.data),
+  upsert: (orgId: string, data: { type: string; enabled: boolean; config: Record<string, unknown>; webhookSecret?: string }) =>
+    apiClient.put(`/organizations/${orgId}/integrations`, data).then((r) => r.data),
+  testEmail: (orgId: string, data: { to: string; subject?: string }) =>
+    apiClient.post(`/organizations/${orgId}/integrations/email/test`, data).then((r) => r.data),
+  listGitHubLinks: (orgId: string, projectId?: string) =>
+    apiClient.get<GitHubLinkItem[]>(`/organizations/${orgId}/integrations/github/links`, { params: { projectId } }).then((r) => r.data),
+  createGitHubLink: (orgId: string, data: Record<string, unknown>) =>
+    apiClient.post<GitHubLinkItem>(`/organizations/${orgId}/integrations/github/links`, data).then((r) => r.data),
+  syncGitHubLink: (orgId: string, linkId: string) =>
+    apiClient.post<GitHubLinkItem>(`/organizations/${orgId}/integrations/github/links/${linkId}/sync`).then((r) => r.data),
+  removeGitHubLink: (orgId: string, linkId: string) =>
+    apiClient.delete(`/organizations/${orgId}/integrations/github/links/${linkId}`).then((r) => r.data),
+  downloadProjectIcs: (orgId: string, projectId: string) =>
+    apiClient.get<string>(`/organizations/${orgId}/integrations/calendar/project/${projectId}.ics`, { responseType: 'text' }).then((r) => r.data),
+  pushTaskToCalendar: (orgId: string, data: { projectId: string; taskId: string }) =>
+    apiClient.post(`/organizations/${orgId}/integrations/calendar/push-task`, data).then((r) => r.data),
 };
 
 export const commentsApi = {

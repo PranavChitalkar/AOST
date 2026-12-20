@@ -175,6 +175,148 @@ export interface DownstreamImpactResponse {
   }>;
 }
 
+export interface CriticalPathResponse {
+  projectDurationHours: number;
+  estimatedDays: number;
+  criticalTaskIds: string[];
+  criticalPathTasks: Array<{
+    id: string;
+    title: string;
+    durationHours: number;
+    earlyStart: number;
+    earlyFinish: number;
+    lateStart: number;
+    lateFinish: number;
+    slackHours: number;
+    isCritical: boolean;
+  }>;
+  schedule: Array<{
+    id: string;
+    title: string;
+    status: TaskStatus;
+    priority: Priority;
+    assignee?: { id: string; fullName: string } | null;
+    durationHours: number;
+    earlyStart: number;
+    earlyFinish: number;
+    lateStart: number;
+    lateFinish: number;
+    slackHours: number;
+    isCritical: boolean;
+  }>;
+}
+
+export interface ApprovalStepItem {
+  id: string;
+  stepOrder: number;
+  requiredRole: OrganizationRole;
+  status: string;
+  comment?: string | null;
+  decidedAt?: string | null;
+  approver?: { id: string; fullName: string; email: string } | null;
+}
+
+export interface ApprovalRequestItem {
+  id: string;
+  organizationId: string;
+  projectId?: string | null;
+  taskId?: string | null;
+  title: string;
+  description?: string | null;
+  entityType: string;
+  entityId: string;
+  status: string;
+  currentStep: number;
+  totalSteps: number;
+  decidedAt?: string | null;
+  createdAt: string;
+  requester: { id: string; fullName: string; email: string; jobTitle?: string | null };
+  project?: { id: string; name: string } | null;
+  task?: { id: string; title: string; status: TaskStatus } | null;
+  steps: ApprovalStepItem[];
+}
+
+export interface AuditLogItem {
+  id: string;
+  organizationId: string;
+  actorId?: string | null;
+  actorEmail?: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  ipAddress?: string | null;
+  createdAt: string;
+  actor?: { id: string; fullName: string; email: string } | null;
+}
+
+export interface OrganizationAnalyticsResponse {
+  summary: {
+    totalMembers: number;
+    totalProjects: number;
+    totalTasks: number;
+    completedTasks: number;
+    overdueTasks: number;
+    totalEstimatedHours: number;
+  };
+  velocityTrend: Array<{ date: string; created: number; completed: number }>;
+  workloadByMember: Array<{
+    userId: string;
+    fullName: string;
+    jobTitle: string;
+    role: string;
+    assignedCount: number;
+    completedCount: number;
+    openCount: number;
+    overdueCount: number;
+    blockedCount: number;
+    estimatedHours: number;
+  }>;
+  projectHealth: Array<{
+    projectId: string;
+    name: string;
+    status: string;
+    priority: string;
+    ownerName: string;
+    totalTasks: number;
+    completedTasks: number;
+    overdueTasks: number;
+    blockedTasks: number;
+    completionPercentage: number;
+    health: 'HEALTHY' | 'AT_RISK' | 'CRITICAL';
+  }>;
+  approvalsSummary: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+    avgDecisionHours: number;
+  };
+}
+
+export interface IntegrationConfigItem {
+  type: 'GITHUB' | 'GOOGLE_CALENDAR' | 'EMAIL';
+  enabled: boolean;
+  config: Record<string, any>;
+  hasWebhookSecret: boolean;
+  lastSyncedAt: string | null;
+}
+
+export interface GitHubLinkItem {
+  id: string;
+  projectId: string;
+  taskId?: string | null;
+  repoFullName: string;
+  issueNumber?: number | null;
+  prNumber?: number | null;
+  externalUrl: string;
+  externalStatus: string;
+  title: string;
+  lastSyncedAt?: string | null;
+  project?: { id: string; name: string };
+  task?: { id: string; title: string; status: TaskStatus } | null;
+}
+
 export interface NotificationItem {
   id: string;
   organizationId: string;

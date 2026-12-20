@@ -315,4 +315,155 @@ export class DependenciesService {
 
     return this.computeDownstreamImpact(tasks, edges, taskId);
   }
+
+  /**
+   * Deterministic Critical Path Method (CPM) scheduling:
+   * Forward pass computes earlyStart / earlyFinish; backward pass computes lateStart / lateFinish / slackHours.
+   */
+  computeCriticalPath(
+    tasks: Array<{
+      id: string;
+      title: string;
+      status: TaskStatus;
+      priority: string;
+      estimatedEffortHours: number | null;
+      assignee: { id: string; fullName: string } | null;
+    }>,
+    edges: Array<{ predecessorId: string; successorId: string }>,
+  ) {
+    const taskMap = new Map(tasks.map((t) => [t.id, t]));
+    const preds = new Map<string, string[]>();
+    const succs = new Map<string, string[]>();
+    const inDegree = new Map<string, number>();
+
+    for (const t of tasks) {
+      preds.set(t.id, []);
+      succs.set(t.id, []);
+      inDegree.set(t.id, 0);
+    }
+
+    for (const e of edges) {
+      if (!taskMap.has(e.predecessorId) || !taskMap.has(e.successorId)) continue;
+      preds.get(e.successorId)!.push(e.predecessorId);
+      succs.get(e.predecessorId)!.push(e.successorId);
+      inDegree.set(e.successorId, (inDegree.get(e.successorId) ?? 0) + 1);
+    }
+
+    const queue: string[] = [];
+    for (const t of tasks) {
+      if ((inDegree.get(t.id) ?? 0) === 0) queue.push(t.id);
+    }
+
+    const topoOrder: string[] = [];
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      topoOrder.push(id);
+      for (const nextId of succs.get(id) ?? []) {
+        inDegree.set(nextId, (inDegree.get(nextId) ?? 1) - 1);
+        if ((inDegree.get(nextId) ?? 0) <= 0) {
+          queue.push(nextId);
+        }
+      }
+    }
+
+    // Fallback for any disconnected/cyclic nodes (shouldn't happen due to cycle guard)
+    if (topoOrder.length < tasks.length) {
+      for (const t of tasks) {
+        if (!topoOrder.includes(t.id)) topoOrder.push(t.id);
+      }
+    }
+
+    const durationMap = new Map<string, number>();
+    const earlyStart = new Map<string, number>();
+    const earlyFinish = new Map<string, number>();
+
+    for (const id of topoOrder) {
+      const task = taskMap.get(id)!;
+      const dur = task.estimatedEffortHours && task.estimatedEffortHours > 0 ? task.estimatedEffortHours : 8;
+      durationMap.set(id, dur);
+
+      const es = Math.max(0, ...(preds.get(id) ?? []).map((p) => earlyFinish.get(p) ?? 0));
+      earlyStart.set(id, es);
+      earlyFinish.set(id, es + dur);
+    }
+
+    const projectDurationHours = Math.max(0, ...Array.from(earlyFinish.values()));
+    const lateStart = new Map<string, number>();
+    const lateFinish = new Map<string, number>();
+
+    for (let i = topoOrder.length - 1; i >= 0; i--) {
+      const id = topoOrder[i];
+      const dur = durationMap.get(id) ?? 8;
+      const outgoing = succs.get(id) ?? [];
+      const lf =
+        outgoing.length === 0
+          ? projectDurationHours
+          : Math.min(...outgoing.map((s) => lateStart.get(s) ?? projectDurationHours));
+      lateFinish.set(id, lf);
+      lateStart.set(id, lf - dur);
+    }
+
+    const schedule = topoOrder.map((id) => {
+      const task = taskMap.get(id)!;
+      const es = Number((earlyStart.get(id) ?? 0).toFixed(2));
+      const ef = Number((earlyFinish.get(id) ?? 0).toFixed(2));
+      const ls = Number((lateStart.get(id) ?? 0).toFixed(2));
+      const lf = Number((lateFinish.get(id) ?? 0).toFixed(2));
+      const slackHours = Math.max(0, Number((ls - es).toFixed(2)));
+      const isCritical = projectDurationHours > 0 && slackHours < 0.01;
+      return {
+        id: task.id,
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        assignee: task.assignee,
+        durationHours: durationMap.get(id) ?? 8,
+        earlyStart: es,
+        earlyFinish: ef,
+        lateStart: ls,
+        lateFinish: lf,
+        slackHours,
+        isCritical,
+      };
+    });
+
+    const criticalPathTasks = schedule.filter((s) => s.isCritical);
+    return {
+      projectDurationHours: Number(projectDurationHours.toFixed(2)),
+      estimatedDays: Number((projectDurationHours / 8).toFixed(1)),
+      criticalTaskIds: criticalPathTasks.map((t) => t.id),
+      criticalPathTasks,
+      schedule,
+    };
+  }
+
+  async getCriticalPath(
+    orgId: string,
+    projectId: string,
+    actorId: string,
+    orgRole: OrganizationRole,
+  ) {
+    await this.projectsService.ensureProjectAccess(orgId, projectId, actorId, orgRole);
+
+    const [tasks, edges] = await Promise.all([
+      this.prisma.task.findMany({
+        where: { organizationId: orgId, projectId, parentTaskId: null },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          priority: true,
+          estimatedEffortHours: true,
+          assignee: { select: { id: true, fullName: true } },
+        },
+        orderBy: { position: 'asc' },
+      }),
+      this.prisma.taskDependency.findMany({
+        where: { organizationId: orgId, projectId },
+        select: { predecessorId: true, successorId: true },
+      }),
+    ]);
+
+    return this.computeCriticalPath(tasks, edges);
+  }
 }

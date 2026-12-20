@@ -23,6 +23,16 @@ export class DependenciesController {
     return this.dependenciesService.getProjectGraph(orgId, projectId, userId, orgRole);
   }
 
+  @Get('critical-path')
+  getCriticalPath(
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('orgRole') orgRole: OrganizationRole,
+  ) {
+    return this.dependenciesService.getCriticalPath(orgId, projectId, userId, orgRole);
+  }
+
   @Get('impact/:taskId')
   getImpact(
     @Param('orgId') orgId: string,

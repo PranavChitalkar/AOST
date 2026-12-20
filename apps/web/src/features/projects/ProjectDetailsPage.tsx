@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Bot,
+  Calendar,
   Edit3,
   GitBranch,
   Kanban,
@@ -27,7 +28,7 @@ import {
   isTaskOverdue,
   toInputDate,
 } from '@/lib/utils';
-import { membersApi, orgApi, projectsApi } from '@/services/endpoints';
+import { integrationsApi, membersApi, orgApi, projectsApi } from '@/services/endpoints';
 import { useAuthStore } from '@/stores/auth.store';
 
 export function ProjectDetailsPage() {
@@ -168,6 +169,23 @@ export function ProjectDetailsPage() {
               Ask AI
             </Button>
           </Link>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              const ics = await integrationsApi.downloadProjectIcs(orgId!, project.id);
+              const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            <Calendar className="h-4 w-4" />
+            Export .ICS
+          </Button>
           {canManage && (
             <Button variant="primary" size="sm" onClick={() => setEditOpen(true)}>
               <Edit3 className="h-4 w-4" />

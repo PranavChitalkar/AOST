@@ -92,13 +92,13 @@ export function LoginPage() {
             </form>
 
             <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-              <div className="font-medium text-slate-800">Seeded Demo Account</div>
+              <div className="font-medium text-slate-800">Seeded Team Account (Owner)</div>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span>owner@acme.dev / Password123!</span>
+                <span>pranav.deshmukh@karmatech.in / Password123!</span>
                 <button
                   type="button"
                   onClick={() => {
-                    setValue('email', 'owner@acme.dev');
+                    setValue('email', 'pranav.deshmukh@karmatech.in');
                     setValue('password', 'Password123!');
                   }}
                   className="font-medium text-blue-600 hover:text-blue-700"

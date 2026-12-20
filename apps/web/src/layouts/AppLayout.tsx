@@ -3,17 +3,20 @@ import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  BarChart3,
   Bell,
   Bot,
   Building2,
   Check,
   ChevronDown,
+  ClipboardCheck,
   FolderKanban,
   GitBranch,
   Kanban,
   LayoutDashboard,
   LogOut,
   Menu,
+  Plug,
   Plus,
   Search,
   Settings,
@@ -207,6 +210,18 @@ export function AppLayout() {
               <NavLink to="/team" className={navLinkClass} onClick={() => setSidebarOpen(false)}>
                 <Users className="h-4 w-4" />
                 Team Members
+              </NavLink>
+              <NavLink to="/approvals" className={navLinkClass} onClick={() => setSidebarOpen(false)}>
+                <ClipboardCheck className="h-4 w-4" />
+                Approvals
+              </NavLink>
+              <NavLink to="/analytics" className={navLinkClass} onClick={() => setSidebarOpen(false)}>
+                <BarChart3 className="h-4 w-4" />
+                Analytics &amp; Audit
+              </NavLink>
+              <NavLink to="/integrations" className={navLinkClass} onClick={() => setSidebarOpen(false)}>
+                <Plug className="h-4 w-4" />
+                Integrations
               </NavLink>
               <NavLink to="/notifications" className={navLinkClass} onClick={() => setSidebarOpen(false)}>
                 <Bell className="h-4 w-4" />

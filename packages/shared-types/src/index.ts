@@ -44,6 +44,33 @@ export enum InvitationStatus {
   EXPIRED = 'EXPIRED',
 }
 
+export enum IntegrationType {
+  GITHUB = 'GITHUB',
+  GOOGLE_CALENDAR = 'GOOGLE_CALENDAR',
+  EMAIL = 'EMAIL',
+}
+
+export enum ApprovalStatus {
+  PENDING = 'PENDING',
+  IN_REVIEW = 'IN_REVIEW',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  CHANGES_REQUESTED = 'CHANGES_REQUESTED',
+}
+
+export enum ApprovalEntityType {
+  PROJECT = 'PROJECT',
+  TASK = 'TASK',
+  AI_PLAN = 'AI_PLAN',
+  BUDGET_CHANGE = 'BUDGET_CHANGE',
+}
+
+export enum AuditSeverity {
+  INFO = 'INFO',
+  WARNING = 'WARNING',
+  CRITICAL = 'CRITICAL',
+}
+
 export interface UserSummary {
   id: string;
   email: string;

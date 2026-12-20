@@ -17,6 +17,9 @@ import { AiPlannerPage } from '@/features/ai/AiPlannerPage';
 import { AiAssistantPage } from '@/features/ai/AiAssistantPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
+import { ApprovalsPage } from '@/features/approvals/ApprovalsPage';
+import { AnalyticsAuditPage } from '@/features/analytics/AnalyticsAuditPage';
+import { IntegrationsPage } from '@/features/integrations/IntegrationsPage';
 import { useAuthStore } from '@/stores/auth.store';
 
 function RequireAuth() {
@@ -60,6 +63,9 @@ export function AppRoutes() {
           <Route path="/projects/:projectId/activity" element={<ProjectActivityPage />} />
           <Route path="/ai/planner" element={<AiPlannerPage />} />
           <Route path="/ai/assistant" element={<AiAssistantPage />} />
+          <Route path="/approvals" element={<ApprovalsPage />} />
+          <Route path="/analytics" element={<AnalyticsAuditPage />} />
+          <Route path="/integrations" element={<IntegrationsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>

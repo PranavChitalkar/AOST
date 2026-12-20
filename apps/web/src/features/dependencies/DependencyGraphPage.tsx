@@ -11,9 +11,10 @@ import {
   type Node,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { AlertTriangle, GitBranch, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Clock, GitBranch, Plus, Trash2 } from 'lucide-react';
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States';
 import { TaskStatusBadge } from '@/components/common/StatusBadge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
@@ -29,11 +30,18 @@ export function DependencyGraphPage() {
   const [predecessorId, setPredecessorId] = useState('');
   const [successorId, setSuccessorId] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [highlightCpm, setHighlightCpm] = useState(true);
   const [depError, setDepError] = useState('');
 
   const graphQuery = useQuery({
     queryKey: ['dependencies', orgId, projectId],
     queryFn: () => dependenciesApi.getGraph(orgId!, projectId!),
+    enabled: !!orgId && !!projectId,
+  });
+
+  const cpmQuery = useQuery({
+    queryKey: ['critical-path', orgId, projectId],
+    queryFn: () => dependenciesApi.getCriticalPath(orgId!, projectId!),
     enabled: !!orgId && !!projectId,
   });
 
@@ -48,6 +56,7 @@ export function DependencyGraphPage() {
       dependenciesApi.create(orgId!, projectId!, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dependencies', orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ['critical-path', orgId, projectId] });
       setPredecessorId('');
       setSuccessorId('');
       setDepError('');
@@ -60,6 +69,7 @@ export function DependencyGraphPage() {
       dependenciesApi.remove(orgId!, projectId!, dependencyId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dependencies', orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ['critical-path', orgId, projectId] });
       queryClient.invalidateQueries({ queryKey: ['dependency-impact'] });
     },
   });
@@ -67,6 +77,11 @@ export function DependencyGraphPage() {
   const affectedSet = useMemo(() => {
     return new Set((impactQuery.data?.affectedTasks ?? []).map((t) => t.id));
   }, [impactQuery.data]);
+
+  const criticalSet = useMemo(() => {
+    if (!highlightCpm) return new Set<string>();
+    return new Set(cpmQuery.data?.criticalTaskIds ?? []);
+  }, [cpmQuery.data, highlightCpm]);
 
   const { flowNodes, flowEdges } = useMemo(() => {
     const data = graphQuery.data;
@@ -116,15 +131,18 @@ export function DependencyGraphPage() {
       list.forEach((n, idx) => {
         const isSelected = n.id === selectedTaskId;
         const isImpacted = affectedSet.has(n.id);
+        const isCritical = criticalSet.has(n.id);
         const borderColor = isSelected
           ? '#2563eb'
           : isImpacted
             ? '#d97706'
-            : n.isBlocked
-              ? '#dc2626'
-              : n.status === 'COMPLETED'
-                ? '#059669'
-                : '#cbd5e1';
+            : isCritical
+              ? '#e11d48'
+              : n.isBlocked
+                ? '#dc2626'
+                : n.status === 'COMPLETED'
+                  ? '#059669'
+                  : '#cbd5e1';
 
         nodes.push({
           id: n.id,
@@ -133,8 +151,13 @@ export function DependencyGraphPage() {
             label: (
               <div className="text-left">
                 <div className="text-xs font-semibold text-slate-900">{n.title}</div>
-                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-500">
                   <span>{n.status.replace(/_/g, ' ')}</span>
+                  {isCritical && (
+                    <span className="rounded bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-700">
+                      Critical
+                    </span>
+                  )}
                   {n.isBlocked && (
                     <span className="rounded bg-red-100 px-1.5 py-0.5 font-semibold text-red-700">
                       Blocked
@@ -160,20 +183,24 @@ export function DependencyGraphPage() {
       });
     }
 
-    const edges: Edge[] = data.edges.map((e) => ({
-      id: e.id,
-      source: e.predecessorId,
-      target: e.successorId,
-      animated: affectedSet.has(e.successorId),
-      markerEnd: { type: MarkerType.ArrowClosed },
-      style: {
-        stroke: affectedSet.has(e.successorId) ? '#d97706' : '#64748b',
-        strokeWidth: affectedSet.has(e.successorId) ? 2 : 1.5,
-      },
-    }));
+    const edges: Edge[] = data.edges.map((e) => {
+      const isCritEdge = criticalSet.has(e.predecessorId) && criticalSet.has(e.successorId);
+      const isImpEdge = affectedSet.has(e.successorId);
+      return {
+        id: e.id,
+        source: e.predecessorId,
+        target: e.successorId,
+        animated: isImpEdge || isCritEdge,
+        markerEnd: { type: MarkerType.ArrowClosed },
+        style: {
+          stroke: isImpEdge ? '#d97706' : isCritEdge ? '#e11d48' : '#64748b',
+          strokeWidth: isImpEdge || isCritEdge ? 2.2 : 1.5,
+        },
+      };
+    });
 
     return { flowNodes: nodes, flowEdges: edges };
-  }, [graphQuery.data, selectedTaskId, affectedSet]);
+  }, [graphQuery.data, selectedTaskId, affectedSet, criticalSet]);
 
   if (!orgId || !projectId || graphQuery.isLoading) {
     return <LoadingState label="Loading dependency graph..." />;
@@ -186,11 +213,34 @@ export function DependencyGraphPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">Task Dependency Graph</h1>
-        <p className="text-sm text-slate-500">
-          Visualize task ordering, prevent circular cycles, and simulate downstream delay impact.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">Task Dependency &amp; Critical Path Graph</h1>
+          <p className="text-sm text-slate-500">
+            Visualize task ordering, prevent circular cycles, analyze critical path slack, and trace downstream delay impact.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {cpmQuery.data && (
+            <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs">
+              <Clock className="h-3.5 w-3.5 text-rose-600" />
+              <span>
+                Critical Path Duration:{' '}
+                <strong className="text-slate-900">{cpmQuery.data.projectDurationHours}h</strong> (
+                {cpmQuery.data.estimatedDays} days)
+              </span>
+            </div>
+          )}
+          <label className="flex items-center gap-1.5 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={highlightCpm}
+              onChange={(e) => setHighlightCpm(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Highlight Critical Path
+          </label>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -304,6 +354,54 @@ export function DependencyGraphPage() {
               <Controls />
               <MiniMap />
             </ReactFlow>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* CPM Schedule Table */}
+      {cpmQuery.data && cpmQuery.data.schedule.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Critical Path Schedule (CPM Forward &amp; Backward Pass)</CardTitle>
+            <CardDescription>
+              Tasks with 0h slack lie on the critical path and directly determine total project duration.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Task</th>
+                  <th className="px-3 py-2">Duration</th>
+                  <th className="px-3 py-2">Early (ES–EF)</th>
+                  <th className="px-3 py-2">Late (LS–LF)</th>
+                  <th className="px-3 py-2">Slack</th>
+                  <th className="px-3 py-2">Critical</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cpmQuery.data.schedule.map((row) => (
+                  <tr key={row.id} className={row.isCritical ? 'bg-rose-50/40' : ''}>
+                    <td className="px-3 py-2 font-medium text-slate-900">{row.title}</td>
+                    <td className="px-3 py-2 text-slate-600">{row.durationHours}h</td>
+                    <td className="px-3 py-2 text-slate-600">
+                      {row.earlyStart}h – {row.earlyFinish}h
+                    </td>
+                    <td className="px-3 py-2 text-slate-600">
+                      {row.lateStart}h – {row.lateFinish}h
+                    </td>
+                    <td className="px-3 py-2 font-medium text-slate-700">{row.slackHours}h</td>
+                    <td className="px-3 py-2">
+                      {row.isCritical ? (
+                        <Badge variant="red">Critical Path</Badge>
+                      ) : (
+                        <Badge>Float</Badge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </CardContent>
         </Card>
       )}

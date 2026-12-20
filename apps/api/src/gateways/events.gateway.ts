@@ -13,6 +13,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { PrismaService } from '../database/prisma.service';
+import { MetricsService } from '../modules/metrics/metrics.service';
 
 interface SocketUser {
   id: string;
@@ -39,6 +40,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly metricsService: MetricsService,
   ) {}
 
   async handleConnection(client: Socket) {
@@ -83,6 +85,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       // Personal room for direct user notifications
       await client.join(`user:${user.id}`);
+      this.metricsService.activeWebsocketConnections.inc();
     } catch {
       client.disconnect(true);
     }
@@ -90,6 +93,9 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   handleDisconnect(client: Socket) {
     const user: SocketUser | undefined = client.data.user;
+    if (user) {
+      this.metricsService.activeWebsocketConnections.dec();
+    }
     const joinedProjects: Set<string> | undefined = client.data.joinedProjects;
     if (!user || !joinedProjects) return;
 
